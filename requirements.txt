@@ -1,0 +1,10 @@
+# Cài torch và torchvision phù hợp với CPU hoặc CUDA trước khi cài các gói dưới đây.
+ftfy
+regex
+PyYAML
+numpy
+pillow
+tqdm
+# Tokenizer và backbone mSigLIP, SigLIP 2
+transformers
+sentencepiece
