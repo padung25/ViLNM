@@ -1,5 +1,3 @@
-"""Kiểm tra trực tiếp cách chấm điểm NTA và cập nhật theo vị trí token gốc."""
-
 import torch
 
 from datasets.nta_state import NTACache
@@ -22,7 +20,7 @@ def test_cache_keeps_original_positions_after_deletion_and_masking():
     cache.read_raw[0] = torch.tensor([0.1, 0.2, 0.3])
     cache.read_last.fill_(1)
     cache.begin_epoch()
-    # Token 0 bị xóa, token 1 bị che, chỉ token 2 còn nguyên và nằm giữa các token đặc biệt.
+    # Xóa token 0 và che token 1 thì chỉ cập nhật điểm cho token 2.
     cache.observe(
         torch.tensor([0]),
         torch.tensor([[-1, 1, 2, -1]]),

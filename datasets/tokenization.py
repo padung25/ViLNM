@@ -1,9 +1,3 @@
-"""Đóng gói câu theo từng tokenizer.
-
-CLIP chỉ lấy các vị trí giữa SOT và EOT vì mã 0 có thể là token hợp lệ.
-mSigLIP đệm bằng EOS, còn SigLIP 2 đệm bằng PAD sau EOS.
-"""
-
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
@@ -25,12 +19,11 @@ def get_tokenizer() -> SimpleTokenizer:
 
 
 def encode_full(caption: str) -> list[int]:
-    """All BPE content ids of a caption (no SOT/EOT, no truncation)."""
     return get_tokenizer().encode(caption)
 
 
 def encode_content(caption: str, text_length: int = 77) -> list[int]:
-    """Content ids truncated to text_length - 2 so SOT and EOT always fit."""
+    # Chừa hai chỗ cho SOT và EOT.
     return encode_full(caption)[: text_length - 2]
 
 
@@ -48,12 +41,12 @@ def tokenize(caption: str, text_length: int = 77) -> torch.Tensor:
 
 
 def eot_positions(caption_ids: torch.Tensor) -> torch.Tensor:
-    """Index of EOT per row. EOT (49407) is the largest id, so argmax finds it even when content holds id 0."""
+    # EOT có ID lớn nhất trong từ điển CLIP.
     return caption_ids.argmax(dim=-1)
 
 
 def content_mask(caption_ids: torch.Tensor) -> torch.Tensor:
-    """[B, L] bool: positions strictly between SOT (position 0) and EOT."""
+    # Token 0 cũng có thể nằm trong câu nên phải dựa vào vị trí EOT để bỏ padding.
     eot = eot_positions(caption_ids)
     pos = torch.arange(caption_ids.shape[-1], device=caption_ids.device).unsqueeze(0)
     return (pos > 0) & (pos < eot.unsqueeze(1))
@@ -61,21 +54,20 @@ def content_mask(caption_ids: torch.Tensor) -> torch.Tensor:
 
 @dataclass(frozen=True)
 class TextFormat:
-    kind: str  # "clip" | "siglip" (mSigLIP) | "siglip2" (Gemma)
-    length: int  # positions per caption
-    content_start: int  # index of the first content token (CLIP 1, after SOT; mSigLIP 0)
-    eos_id: int  # CLIP EOT; mSigLIP </s>, which is also the padding id
-    mask_id: int  # NTA [MASK] stand-in
-    replace_low: int  # NTA random replacements are drawn uniformly from [replace_low, replace_high)
+    kind: str
+    length: int
+    content_start: int  # CLIP bắt đầu sau SOT, còn SigLIP bắt đầu từ vị trí 0.
+    eos_id: int
+    mask_id: int
+    replace_low: int
     replace_high: int
-    pad_id: int | None = None  # None preserves mSigLIP's EOS-as-padding layout; SigLIP 2 uses 0
+    pad_id: int | None = None  # mSigLIP dùng EOS để đệm, SigLIP 2 dùng 0.
 
     @property
     def max_content(self) -> int:
         return self.length - self.content_start - 1
 
     def encode(self, encoder: Encoder, caption: str) -> list[int]:
-        """Content ids truncated so the closing EOT/</s> always fits."""
         return encoder(caption)[: self.max_content]
 
     def build_ids(self, content: list[int]) -> torch.Tensor:
@@ -90,15 +82,13 @@ class TextFormat:
         return ids
 
     def content_mask(self, caption_ids: torch.Tensor) -> torch.Tensor:
-        """[B, L] bool: content positions (never special tokens or padding)."""
         if self.kind == "clip":
             return content_mask(caption_ids)
-        eos = (caption_ids == self.eos_id).int().argmax(dim=-1)  # first </s>; content never holds it
+        eos = (caption_ids == self.eos_id).int().argmax(dim=-1)
         pos = torch.arange(caption_ids.shape[-1], device=caption_ids.device).unsqueeze(0)
         return pos < eos.unsqueeze(1)
 
     def global_positions(self, caption_ids: torch.Tensor) -> torch.Tensor:
-        """[B] index of the token that carries the sentence embedding."""
         if self.kind == "clip":
             return eot_positions(caption_ids)
         return torch.full(
@@ -111,5 +101,4 @@ def clip_format(text_length: int = 77) -> TextFormat:
 
 
 def clip_encoder(caption: str) -> list[int]:
-    """CLIP BPE content ids, untruncated (TextFormat.encode truncates)."""
     return encode_full(caption)

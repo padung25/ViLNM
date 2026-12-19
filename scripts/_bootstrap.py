@@ -1,4 +1,4 @@
-"""Cho phép chạy trực tiếp các lệnh python scripts/... từ thư mục dự án."""
+# Cho phép chạy trực tiếp bằng python scripts/tên_file.py.
 
 import sys
 from pathlib import Path

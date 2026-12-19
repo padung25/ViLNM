@@ -1,5 +1,3 @@
-"""Nạp CLIP ViT-B/16 và kiểm tra trọng số trước khi huấn luyện."""
-
 import os
 
 import torch
@@ -20,18 +18,17 @@ def expected_sha256(name: str) -> str:
 
 
 def ensure_weights(name: str, weights_path: str = "", clip_cache: str = "~/.cache/clip") -> str:
-    """Path of the verified OpenAI checkpoint for `name` (download once into clip_cache if needed)."""
     expected = expected_sha256(name)
     if weights_path:
         actual = sha256_file(weights_path)
         if actual != expected:
             raise ValueError(f"{weights_path}: SHA256 {actual} != expected {expected} for {name}")
         return weights_path
-    return _download(_MODELS[name], os.path.expanduser(clip_cache))  # verifies SHA256 itself
+    return _download(_MODELS[name], os.path.expanduser(clip_cache))
 
 
 def make_tiny_clip(img_size: tuple[int, int] = (64, 32), stride: int = 16, seed: int = 0) -> CLIP:
-    """Small random CLIP with the real vocabulary, for CPU tests only."""
+    # Dùng CLIP nhỏ để test trên CPU, vẫn giữ từ điển gốc.
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(derive_seed(seed, "tiny_clip"))
         return CLIP(

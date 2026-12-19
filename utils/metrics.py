@@ -1,5 +1,3 @@
-"""Xếp hạng ảnh theo từng câu trên toàn bộ gallery. Nếu bằng điểm, giữ thứ tự ảnh ban đầu."""
-
 from collections.abc import Sequence
 
 import torch
@@ -13,7 +11,7 @@ def rank_metrics(
     ks: Sequence[int] = (1, 5, 10),
     chunk: int = 1024,
 ) -> dict[str, float]:
-    """sim [Q, G] FP32. Every query must have at least one positive (ValueError otherwise)."""
+    # Mỗi hàng là một câu, mỗi cột là một ảnh.
     q_ids, g_ids = q_ids.view(-1), g_ids.view(-1)
     num_pos = (q_ids.view(-1, 1) == g_ids.view(1, -1)).sum(1)
     if bool((num_pos == 0).any()):

@@ -1,5 +1,3 @@
-"""Loss ViLNM tính ở FP32. Hàng của sim_it ứng với ảnh, cột ứng với câu."""
-
 import torch
 import torch.nn.functional as F
 
@@ -9,7 +7,7 @@ def cosine_sim(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
 
 
 def ndf_loss(sim_it: torch.Tensor, pids: torch.Tensor, tau: float, eps: float = 1e-8) -> torch.Tensor:
-    """NDF chia đều xác suất mục tiêu cho các mẫu cùng danh tính."""
+    # Nếu có nhiều câu cùng ID thì chia đều xác suất cho các câu đó.
     same_id = (pids[:, None] == pids[None, :]).float()
     q = same_id / same_id.sum(dim=1, keepdim=True)
     log_q = torch.log(q + eps)
@@ -24,7 +22,7 @@ def ndf_loss(sim_it: torch.Tensor, pids: torch.Tensor, tau: float, eps: float = 
 
 
 def inter_contrastive_loss(sim_it: torch.Tensor, tau: float) -> torch.Tensor:
-    """InterC chỉ ghép cặp dương trên đường chéo."""
+    # InterC chỉ coi cặp ảnh và câu trên đường chéo là cặp đúng.
     target = torch.arange(sim_it.shape[0], device=sim_it.device)
     image_to_text = F.cross_entropy(sim_it / tau, target)
     text_to_image = F.cross_entropy(sim_it.t() / tau, target)
@@ -34,7 +32,7 @@ def inter_contrastive_loss(sim_it: torch.Tensor, tau: float) -> torch.Tensor:
 def intra_contrastive_loss(
     sim_it: torch.Tensor, sim_ii: torch.Tensor, sim_tt: torch.Tensor, pids: torch.Tensor, tau: float
 ) -> torch.Tensor:
-    """IntraC lấy mẫu âm khác ID trong cùng phương thức. Giá trị có thể âm."""
+    # Chỉ lấy mẫu khác ID làm mẫu âm. IntraC có thể âm.
     other = pids[:, None] != pids[None, :]
     valid = other.any(dim=1)
     m = pids.shape[0]
@@ -59,7 +57,7 @@ def id_loss(image_logits: torch.Tensor, text_logits: torch.Tensor, pids: torch.T
 def compute_losses(
     out: dict, pids: torch.Tensor, tau: float, use_jii: bool, lambda_intra: float, id_weight: float
 ) -> dict[str, torch.Tensor]:
-    """Tính NDF và JII theo từng nhánh. ID chỉ tính một lần trên đặc trưng toàn cục."""
+    # Cộng loss của hai nhánh, riêng ID loss chỉ tính trên đặc trưng toàn cục.
     device_type = out["i_global"].device.type
     with torch.autocast(device_type=device_type, enabled=False):
         branches = [("global", out["i_global"], out["t_global"])]

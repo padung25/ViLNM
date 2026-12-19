@@ -1,5 +1,3 @@
-"""Đọc mẫu train theo epoch. Gallery và query luôn dùng dữ liệu test nguyên vẹn."""
-
 import random
 
 import torch
@@ -12,7 +10,7 @@ from datasets.vn3k import TrainSample
 from model.nta import NTAParams, eliminate
 from utils.iotools import derive_seed
 
-Text = int | TextFormat  # Số nguyên là độ dài câu khi dùng CLIP.
+Text = int | TextFormat
 
 
 def read_image(path: str) -> Image.Image:
@@ -29,7 +27,6 @@ def resolve_text(text: Text, encode: Encoder | None = None) -> tuple[TextFormat,
 
 
 def encode_all(captions: list[str], text: Text = 77, encode: Encoder | None = None) -> list[list[int]]:
-    """Content ids per caption, truncated to the format's limit (the encoder runs in the main process only)."""
     fmt, encode = resolve_text(text, encode)
     content = [fmt.encode(encode, c) for c in captions]
     empty = [i for i, c in enumerate(content) if not c]
@@ -39,8 +36,6 @@ def encode_all(captions: list[str], text: Text = 77, encode: Encoder | None = No
 
 
 class TrainDataset(Dataset):
-    """One item per (image, caption) pair. NTA elimination is applied from epoch 2 when `nta` is given."""
-
     def __init__(
         self,
         samples: list[TrainSample],
@@ -52,9 +47,7 @@ class TrainDataset(Dataset):
     ):
         self.samples = samples
         self.transform = transform
-        self.fmt, encode = resolve_text(
-            text, encode
-        )  # the encoder itself is not kept (workers pickle the dataset)
+        self.fmt, encode = resolve_text(text, encode)
         self.text_length = self.fmt.length
         self.seed = seed
         self.nta = nta
@@ -66,7 +59,6 @@ class TrainDataset(Dataset):
     def set_epoch(
         self, epoch: int, read_raw: torch.Tensor | None = None, read_last: torch.Tensor | None = None
     ):
-        """Call before building the epoch's DataLoader; workers see this snapshot for the whole epoch."""
         self.epoch = epoch
         self.read_raw, self.read_last = read_raw, read_last
 
@@ -100,8 +92,6 @@ class TrainDataset(Dataset):
 
 
 class EpochPermutationSampler(Sampler):
-    """Random permutation without replacement, seeded by (seed, epoch)."""
-
     def __init__(self, num_samples: int, seed: int, epoch: int):
         self.num_samples, self.seed, self.epoch = num_samples, seed, epoch
 

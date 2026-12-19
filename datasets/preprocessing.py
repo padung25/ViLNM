@@ -1,5 +1,3 @@
-"""Chọn ngẫu nhiên k phép biến đổi khác nhau theo seed từng ảnh, sau đó chuẩn hóa theo backbone."""
-
 import random
 
 import torch
@@ -13,7 +11,6 @@ OP_NAMES = ("color_jitter", "rotation", "pad_crop", "grayscale", "hflip", "erasi
 
 
 def image_norm(backbone: str = "clip") -> tuple[tuple, tuple]:
-    """(mean, std) the backbone was pretrained with."""
     return (SIGLIP_MEAN, SIGLIP_STD) if backbone == "siglip" else (CLIP_MEAN, CLIP_STD)
 
 

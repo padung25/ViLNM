@@ -1,5 +1,3 @@
-"""LA cộng hai nhánh MLP và FC rồi lấy max trên các token hợp lệ."""
-
 import torch
 import torch.nn.functional as F
 from torch import nn
@@ -14,7 +12,7 @@ class BottleneckMLP(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         h = self.fc1(x)
-        # BatchNorm cần ít nhất hai mẫu để ước lượng phương sai khi train.
+        # Nếu chỉ còn một token thì dùng thống kê BatchNorm đã lưu.
         if self.training and h.shape[0] == 1:
             h = F.batch_norm(
                 h,
@@ -37,10 +35,9 @@ class LocalAggregation(nn.Module):
         self.mlp = BottleneckMLP(input_dim, hidden_dim, embed_dim)
 
     def forward(self, tokens: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
-        """tokens [B, N, D], mask [B, N] bool -> [B, embed_dim] float32."""
         if not bool(mask.any(dim=1).all()):
             raise ValueError("every row needs at least one valid local token")
-        # Loại padding trước khi qua BatchNorm.
+        # Bỏ padding trước để nó không làm lệch trung bình và phương sai của batch.
         x = F.normalize(tokens.float(), dim=-1)[mask]
         y = self.mlp(x) + self.fc(x)
         out = torch.full((*mask.shape, y.shape[-1]), float("-inf"), dtype=y.dtype, device=y.device)

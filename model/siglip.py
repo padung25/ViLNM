@@ -1,9 +1,3 @@
-"""mSigLIP và SigLIP 2 FixRes. Ảnh dùng MAP pooling, câu lấy vị trí cuối.
-
-Để có đặc trưng cục bộ cho LA và NTA, mỗi patch đi qua MAP riêng,
-mỗi token chữ đi qua cùng lớp chiếu với đặc trưng toàn câu.
-"""
-
 import inspect
 import os
 import unicodedata
@@ -18,7 +12,7 @@ from utils.iotools import derive_seed, sha256_file
 from utils.options import SIGLIP2_PRETRAIN, SIGLIP_PRETRAIN, SIGLIP_TEXT_LENGTH
 
 SIGLIP_REVISION = "8952a4eafcde3cb7ab46b1dd629b33f8784ca9c6"
-SIGLIP_FILES = {  # file -> SHA256 at SIGLIP_REVISION (None: small JSON, presence checked)
+SIGLIP_FILES = {
     "model.safetensors": "00df88d823790b34a4d2d0047803ffabd47497ae724fd6659b1533dd793255be",
     "spiece.model": "ef78f86560d809067d12bac6c09f19a462cb3af3f54d2b8acbba26e1433125d6",
     "config.json": None,
@@ -26,7 +20,7 @@ SIGLIP_FILES = {  # file -> SHA256 at SIGLIP_REVISION (None: small JSON, presenc
     "special_tokens_map.json": None,
 }
 SIGLIP2_REVISION = "3f9f96cb90da5dbc758b01813f2f6f1aee24c1ab"
-SIGLIP2_FILES = {  # model digest from upstream LFS metadata; all other files verified against downloaded bytes
+SIGLIP2_FILES = {
     "model.safetensors": "6125cacc01fa93bdc98a0c5101cefcd69b2ed1f8ab4f38d86f4ad5984f5dc863",
     "tokenizer.model": "61a7b147390c64585d6c3543dd6fc636906c9af3865a5548f27f31aee1d4c8e2",
     "config.json": "7b5aedcb8893e31376e129c1ffd7a5392f1a806dbc793ce53eda220c2ec59edf",
@@ -40,7 +34,7 @@ TINY = "random:tiny-siglip"
 TINY2 = "random:tiny-siglip2"
 TINY_VOCAB = 1000
 SIGLIP2_PAD_ID, SIGLIP2_EOS_ID, SIGLIP2_BOS_ID, SIGLIP2_UNK_ID = 0, 1, 2, 3
-# The pinned Gemma tokenizer marks 0..216 and 255968..255999 as special; draw from ordinary tokens only.
+# Khi thay từ ngẫu nhiên, bỏ qua các token đặc biệt của Gemma ở hai đầu từ điển.
 SIGLIP2_REPLACE_LOW, SIGLIP2_REPLACE_HIGH = 217, 255968
 
 
@@ -72,7 +66,6 @@ def _snapshot_spec(pretrain: str):
 
 
 def verify_snapshot(path: str, pretrain: str = SIGLIP_PRETRAIN):
-    """Kiểm tra trọng số và từ điển của backbone."""
     revision, files = _snapshot_spec(pretrain)
     for name, digest in files.items():
         f = os.path.join(path, name)
@@ -85,9 +78,6 @@ def verify_snapshot(path: str, pretrain: str = SIGLIP_PRETRAIN):
 def ensure_siglip(
     weights_path: str = "", cache: str = "~/.cache/clip", pretrain: str = SIGLIP_PRETRAIN
 ) -> str:
-    """Folder holding the verified snapshot: `weights_path` if given (e.g. an attached Kaggle dataset with all
-    snapshot files: five for mSigLIP, six for SigLIP 2), else download the selected pinned revision into `cache`.
-    The default keeps the original mSigLIP API; SigLIP 2 requires pretrain=SIGLIP2_PRETRAIN."""
     revision, files = _snapshot_spec(pretrain)
     if weights_path:
         verify_snapshot(weights_path, pretrain)
@@ -102,8 +92,6 @@ def ensure_siglip(
 
 
 class SiglipBackbone(nn.Module):
-    """Vision and text towers of a SiglipModel (its sigmoid-loss logit scale/bias are not used)."""
-
     def __init__(self, siglip_model):
         super().__init__()
         if "interpolate_pos_encoding" not in inspect.signature(siglip_model.vision_model.forward).parameters:
@@ -120,7 +108,7 @@ class SiglipBackbone(nn.Module):
         return self.text_model.embeddings.token_embedding.num_embeddings
 
     def dense_image(self, patches: torch.Tensor) -> torch.Tensor:
-        """MAP head applied to every patch on its own: softmax over a single key is 1, so attention = out_proj(v)."""
+        # Mỗi lần xét một patch nên softmax luôn bằng 1. Chỉ cần tính phần V và chiếu đầu ra.
         head = self.vision_model.head
         attn = head.attention
         d = attn.embed_dim
@@ -128,16 +116,11 @@ class SiglipBackbone(nn.Module):
         return x + head.mlp(head.layernorm(x))
 
     def encode_image(self, images: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-        """(global [B, D] = MAP-pooled embedding, dense patch features [B, N, D])."""
         out = self.vision_model(pixel_values=images, interpolate_pos_encoding=True)
         return out.pooler_output, self.dense_image(out.last_hidden_state)
 
     def encode_text(self, caption_ids: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-        """(global [B, D] = head(last position), dense token features [B, 64, D]); no attention mask, as pretrained.
-
-        SigLIP 2 uses PAD=0, mSigLIP uses PAD=EOS=1. Both include padding positions in attention and pool the
-        last position; only LA/NTA mask out padding and EOS, using the backbone-specific TextFormat.
-        """
+        # SigLIP lấy vị trí cuối để biểu diễn cả câu, kể cả khi đó là padding.
         if caption_ids.shape[-1] != SIGLIP_TEXT_LENGTH:
             raise ValueError(
                 f"captions must be padded to {SIGLIP_TEXT_LENGTH} positions, got {caption_ids.shape[-1]}"
@@ -147,7 +130,6 @@ class SiglipBackbone(nn.Module):
 
 
 def make_tiny_siglip(seed: int = 0):
-    """Small random SiglipModel with the real layout (64 text positions, patch 16), for CPU tests only."""
     from transformers import SiglipConfig, SiglipModel
 
     cfg = SiglipConfig(
@@ -177,13 +159,13 @@ def make_tiny_siglip(seed: int = 0):
 
 
 def tiny_encoder(caption: str) -> list[int]:
-    """Word-hash tokenizer for the tiny random test model (no SentencePiece file needed)."""
+    # Dùng cho test để khỏi tải từ điển SentencePiece.
     words = "".join(c if c.isalnum() else " " for c in caption.lower()).split()
     return [UNK_ID + 1 + zlib.crc32(w.encode("utf-8")) % (TINY_VOCAB - UNK_ID - 1) for w in words]
 
 
 def normalize_gemma_text(caption: str) -> str:
-    """Gemma giữ nguyên dấu tổ hợp và có token riêng cho khoảng trắng lặp."""
+    # Gemma có token riêng cho khoảng trắng lặp nên gộp khoảng trắng trước khi tách từ.
     text = unicodedata.normalize("NFC", caption).lower()
     return " ".join(text.split())
 
@@ -197,19 +179,15 @@ def tiny_siglip2_encoder(caption: str) -> list[int]:
 
 
 def sentencepiece_encoder(snapshot: str, vocab_rows: int) -> Encoder:
-    """Caption -> SentencePiece content ids of the pinned mSigLIP tokenizer (no </s>)."""
     from transformers import SiglipTokenizer
 
     tokenizer = SiglipTokenizer.from_pretrained(snapshot)
-    tokenizer.model_max_length = (
-        10**6
-    )  # untruncated ids here; TextFormat.encode cuts to 63 (no spurious warning)
+    # Để TextFormat cắt câu một lần, chừa chỗ cho EOS.
+    tokenizer.model_max_length = 10**6
 
     def encode(caption: str) -> list[int]:
         ids = tokenizer(caption, add_special_tokens=False)["input_ids"]
-        bad = [
-            i for i in ids if i >= vocab_rows or i < UNK_ID
-        ]  # padding/</s>/sentinels never belong to content
+        bad = [i for i in ids if i >= vocab_rows or i < UNK_ID]
         if bad:
             raise ValueError(
                 f"caption produced ids {bad[:5]} outside the content vocabulary: {caption[:60]!r}"
@@ -220,11 +198,6 @@ def sentencepiece_encoder(snapshot: str, vocab_rows: int) -> Encoder:
 
 
 def gemma_encoder(snapshot: str, vocab_rows: int) -> Encoder:
-    """Lowercased caption -> Gemma content ids, retaining punctuation and excluding structural specials.
-
-    Use the small pinned tokenizer.model with the slow Gemma tokenizer; tokenizer.json is not required.
-    UNK can represent unknown source text and serves as NTA's mask, but PAD/EOS/BOS/chat tokens cannot be content.
-    """
     from transformers import GemmaTokenizer
 
     tokenizer = GemmaTokenizer.from_pretrained(snapshot)

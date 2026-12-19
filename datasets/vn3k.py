@@ -1,5 +1,3 @@
-"""Mỗi caption tạo một cặp train. Khi test, mỗi ảnh chỉ có mặt một lần trong gallery."""
-
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,7 +25,7 @@ def load_vn3k(data_root, annotation_file):
     with (root / annotation_file).open(encoding="utf-8") as f:
         records = json.load(f)
 
-    # Classifier cần nhãn train liên tiếp từ 0. Tập test giữ nguyên ID.
+    # Đánh lại ID train từ 0 cho classifier. Khi test vẫn dùng ID gốc.
     train_ids = sorted({r["id"] for r in records if r["split"] == "train"})
     pid_map = {pid: i for i, pid in enumerate(train_ids)}
     images = (root / "images").resolve()

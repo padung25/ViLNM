@@ -1,5 +1,3 @@
-"""Một epoch huấn luyện ViLNM."""
-
 import torch
 
 from model.nta import compute_raw_noise
@@ -28,7 +26,6 @@ def train_one_epoch(model, loader, optimizer, scaler, loss_cfg, device, cache, e
         scaler.update()
         total_loss += loss.item()
 
-        # Dùng lại token và patch đã tính ở trên, không cần chạy model lần hai.
         if cache is not None:
             noise = compute_raw_noise(out["text_tokens"], out["image_patches"])
             cache.observe(batch["index"], batch["orig_pos"], batch["is_original"], noise.cpu(), epoch)

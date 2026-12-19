@@ -1,7 +1,4 @@
-"""Chuẩn bị CUHK-PEDES từ reid_raw.json và imgs.zip theo tập chia chính thức.
-
-Dùng train và test cho fixed_final_60. Bỏ val và chỉ giải nén ảnh được tham chiếu.
-"""
+"""Lấy ảnh và mô tả từ CUHK-PEDES theo tập train và test chính thức."""
 
 import argparse
 import json

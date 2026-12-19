@@ -1,8 +1,5 @@
-"""Chuyển bản parquet CUHK-PEDES chỉ có train sang định dạng của loader.
-
-Mỗi nhóm ảnh dùng chung một danh sách câu. Chia câu theo thứ tự ảnh rồi
-tách một số ID để test. Chỉ so kết quả với các lần chạy cùng cách chia này.
-Dùng prepare_cuhk_official.py nếu có reid_raw.json và imgs.zip.
+"""Chuyển CUHK-PEDES từ parquet và tách một số ID train để làm tập test.
+Nếu có reid_raw.json và imgs.zip, dùng prepare_cuhk_official.py để giữ tập chia gốc.
 """
 
 import argparse
@@ -62,7 +59,6 @@ def read_rows(parquet_dir: str) -> tuple[list[Row], list[str]]:
 
 
 def validate_rows(rows: Sequence[Row]) -> Counter:
-    """Kiểm tra tên tệp, định dạng ảnh và nội dung caption."""
     from PIL import Image
 
     names = Counter(r.filename for r in rows)
@@ -86,7 +82,7 @@ def validate_rows(rows: Sequence[Row]) -> Counter:
 
 
 def group_identities(rows: Sequence[Row]) -> dict[int, list[Row]]:
-    """Các ảnh có cùng danh sách caption được gán cùng ID."""
+    # Ở đây mình coi các ảnh có chung danh sách mô tả là cùng một người.
     pools = defaultdict(list)
     for row in rows:
         pools[row.captions].append(row)
@@ -99,7 +95,6 @@ def group_identities(rows: Sequence[Row]) -> dict[int, list[Row]]:
 
 
 def duplicate_images(groups: dict[int, list[Row]]) -> dict[str, list[tuple[int, str]]]:
-    """Tìm ảnh trùng nội dung kể cả khi khác tên tệp."""
     seen = defaultdict(list)
     for pid, members in groups.items():
         for r in members:
@@ -110,7 +105,7 @@ def duplicate_images(groups: dict[int, list[Row]]) -> dict[str, list[tuple[int, 
 def linked_components(
     groups: dict[int, list[Row]], duplicates: dict[str, list[tuple[int, str]]]
 ) -> list[list[int]]:
-    """Gom các ID có ảnh trùng để tránh chia cùng một ảnh vào cả train và test."""
+    # Ảnh trùng nhau phải ở cùng một tập dù tên file khác nhau.
     parent = {pid: pid for pid in groups}
 
     def find(x):
@@ -130,7 +125,6 @@ def linked_components(
 
 
 def choose_test_ids(components: list[list[int]], n_test: int, seed: int) -> set[int]:
-    """Chọn đúng số ID test, giữ nguyên từng nhóm có ảnh trùng."""
     total = sum(len(c) for c in components)
     if not 0 < n_test < total:
         raise ValueError(f"--test-ids must be in 1..{total - 1}, got {n_test}")
@@ -148,14 +142,13 @@ def choose_test_ids(components: list[list[int]], n_test: int, seed: int) -> set[
 
 
 def assign_captions(n_images: int, captions: Sequence[str]) -> list[list[str]]:
-    """Chia lần lượt các câu cho từng ảnh, mỗi ảnh nhận ít nhất một câu."""
     if n_images < 1 or not captions:
         raise ValueError("need at least one image and one caption")
     out = [[] for _ in range(n_images)]
     if len(captions) >= n_images:
         for j, caption in enumerate(captions):
             out[j * n_images // len(captions)].append(caption)
-    else:  # Nếu thiếu câu, dùng lại theo thứ tự ban đầu.
+    else:  # Nếu thiếu câu thì dùng lại từ đầu.
         for i in range(n_images):
             out[i].append(captions[i % len(captions)])
     return out
@@ -189,7 +182,7 @@ def split_counts(records: Sequence[dict]) -> dict:
 
 
 def _replace_dir(tmp: str, dest: str, marker: str, overwrite: bool):
-    """Chỉ cho ghi đè thư mục có tệp đánh dấu của lần chuyển đổi trước."""
+    # Chỉ ghi đè thư mục do lần chuyển đổi trước tạo ra.
     if os.path.exists(dest):
         if not overwrite:
             raise FileExistsError(f"{dest} exists; pass --overwrite to replace it")
@@ -228,14 +221,12 @@ def write_data_root(
 
 
 def write_bundle(out_root: str, bundle_dir: str, annotation: str, overwrite: bool) -> dict:
-    """Đóng gói ảnh và các tệp JSON cho Kaggle."""
     parent = os.path.dirname(os.path.abspath(bundle_dir))
     os.makedirs(parent, exist_ok=True)
     tmp = tempfile.mkdtemp(prefix=".cuhk-bundle-", dir=parent)
     try:
         files = {}
         names = sorted(os.listdir(os.path.join(out_root, "images")))
-        # images are already compressed (JPEG/PNG); BMP is small: store without recompression
         with zipfile.ZipFile(os.path.join(tmp, "images.zip"), "w", zipfile.ZIP_STORED) as archive:
             for name in names:
                 src = os.path.join(out_root, "images", name)
@@ -254,7 +245,6 @@ def write_bundle(out_root: str, bundle_dir: str, annotation: str, overwrite: boo
 
 
 def convert(parquet_dir: str, n_test: int, seed: int):
-    """Tách tập và tổng hợp thống kê trước khi ghi ra đĩa."""
     rows, shards = read_rows(parquet_dir)
     formats = validate_rows(rows)
     groups = group_identities(rows)
@@ -324,7 +314,7 @@ def main(argv=None):
         return report
 
     write_data_root(args.out_root, rows, records, annotation, report, args.overwrite)
-    data = load_vn3k(args.out_root, annotation)  # the training/evaluation loader must accept the result
+    data = load_vn3k(args.out_root, annotation)
     print(
         f"loader check: {len(data.train)} train pairs, {data.num_train_ids} train ids, "
         f"{len(data.gallery_paths)} gallery images, {len(data.query_captions)} queries"

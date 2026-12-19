@@ -28,7 +28,7 @@ def train(cfg, run_dir):
     model = build_model(cfg, data.num_train_ids).to(device)
     dataset = build_train_dataset(cfg, data.train, model)
 
-    # Epoch đầu dùng câu gốc. Từ epoch thứ hai, NTA dùng điểm của lần học trước.
+    # Epoch đầu giữ nguyên câu. Từ epoch 2, NTA dùng điểm nhiễu của epoch trước.
     cache = None
     if cfg.nta.enabled:
         cache = NTACache(len(dataset), model.text_format.max_content)

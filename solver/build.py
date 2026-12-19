@@ -1,5 +1,3 @@
-"""Adam dùng learning rate riêng cho backbone, LA và classifier."""
-
 import torch
 
 

@@ -1,5 +1,3 @@
-"""Các tham số mặc định của ViLNM. Có thể thay bằng YAML hoặc --set."""
-
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -32,7 +30,7 @@ class ModelConfig:
     la_dim: int = 1024
     backbone: str = "clip"
     freeze_token_embedding: bool = False
-    la_select_ratio: float = 1.0  # 1.0 dùng tất cả token hợp lệ
+    la_select_ratio: float = 1.0  # Để 1.0 thì LA dùng hết các token hợp lệ.
 
 
 @dataclass
@@ -85,7 +83,7 @@ class RuntimeConfig:
     data_root: str = "data"
     output_dir: str = "runs"
     clip_cache: str = "~/.cache/clip"
-    weights_path: str = ""  # Tệp .pt của CLIP hoặc thư mục trọng số SigLIP
+    weights_path: str = ""  # File .pt của CLIP hoặc thư mục chứa trọng số SigLIP.
     num_workers: int = 2
     eval_batch_size: int = 64
 
@@ -105,7 +103,6 @@ class Config:
 
 
 def update_config(cfg, values):
-    """Cập nhật các tham số có trong YAML hoặc config.json."""
     for key, value in values.items():
         current = vars(cfg)[key]
         if isinstance(value, dict):
@@ -125,7 +122,6 @@ def load_config(path=None, overrides=None, raw=None):
         with path.open(encoding="utf-8") as f:
             values = yaml.safe_load(f) or {}
 
-        # Đọc cấu hình chung trước rồi ghi đè các tham số của thí nghiệm.
         base = values.pop("_base_", None)
         if base:
             cfg = load_config(path.parent / base)
@@ -134,7 +130,7 @@ def load_config(path=None, overrides=None, raw=None):
     if raw:
         update_config(cfg, raw)
 
-    # Ví dụ --set seed=1 data.batch_size=32 nta.enabled=false
+    # Ví dụ khi chạy thử với batch nhỏ hơn, thêm --set data.batch_size=16
     for item in overrides or []:
         key, value = item.split("=", 1)
         if "." in key:

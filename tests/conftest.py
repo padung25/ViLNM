@@ -1,5 +1,3 @@
-"""Dữ liệu giả dùng chung cho các test CPU, dựng lại theo yêu cầu của bộ test."""
-
 import json
 
 import pytest
@@ -10,7 +8,7 @@ from utils.options import load_config
 
 @pytest.fixture
 def tiny_vn3k(tmp_path):
-    """Mỗi ID có hai ảnh, mỗi ảnh có hai câu. Tách riêng 3 ID train và 5 ID test."""
+    # Tạo 3 ID để train, 5 ID để test. Mỗi người có 2 ảnh, mỗi ảnh có 2 câu.
     root = tmp_path / "data"
     images = root / "images"
     images.mkdir(parents=True)
@@ -34,15 +32,15 @@ def tiny_vn3k(tmp_path):
     return str(root), ann
 
 
-def tiny_config(root, ann, output_dir, *overrides, name="tiny"):
-    """Cấu hình cho ba batch mỗi epoch, không tải trọng số hay đọc VN3K thật."""
+def tiny_config(root, ann, output_dir, *overrides):
+    # Train hai epoch để NTA dùng được điểm nhiễu của epoch đầu.
     return load_config(
         raw={
-            "name": name,
+            "name": "tiny",
             "protocol": "tiny",
             "data": {"annotation_file": ann, "img_size": [64, 32], "batch_size": 4},
             "model": {"pretrain": "random:tiny", "la_hidden": 8, "la_dim": 16},
-            "solver": {"num_epoch": 3, "warmup_epochs": 1, "precision": "fp32"},
+            "solver": {"num_epoch": 2, "warmup_epochs": 1, "precision": "fp32"},
             "runtime": {
                 "data_root": str(root),
                 "output_dir": str(output_dir),

@@ -1,5 +1,3 @@
-"""Chuẩn bị batch cho train và hai tập ảnh, câu khi đánh giá."""
-
 from torch.utils.data import DataLoader
 
 from datasets.bases import (
@@ -33,7 +31,7 @@ def build_train_dataset(cfg, samples, model):
 
 
 def build_train_loader(cfg, dataset, epoch, cache, device):
-    # Mỗi worker chỉ đọc điểm nhiễu của epoch trước.
+    # Chốt điểm nhiễu của epoch trước rồi mới chia dữ liệu cho các worker.
     if cache is None:
         dataset.set_epoch(epoch)
     else:
